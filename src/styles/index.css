@@ -1,0 +1,40 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root, [data-theme="dark"] {
+  --bg: 14 18 24; --panel: 21 27 36; --raised: 30 38 50; --line: 40 51 66;
+  --fg: 231 236 243; --muted: 138 151 168; --accent: 45 212 191;
+  --bad: 248 113 113; --good: 74 222 128; --warn: 250 204 21;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: 243 245 248; --panel: 255 255 255; --raised: 236 240 245; --line: 214 221 230;
+  --fg: 20 27 38; --muted: 98 111 128; --accent: 13 148 136;
+  --bad: 220 38 38; --good: 22 163 74; --warn: 202 138 4;
+  color-scheme: light;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-fg font-sans text-sm antialiased; overflow: hidden; user-select: none; }
+input, textarea { user-select: text; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 6px; }
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; }
+
+@layer components {
+  .card { @apply bg-panel border border-line rounded-lg; }
+  .card-h { @apply px-4 py-2.5 border-b border-line font-semibold text-[13px] flex items-center justify-between; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-raised border border-line text-fg hover:border-accent/60 disabled:opacity-40 disabled:pointer-events-none transition-colors; }
+  .btn-primary { @apply bg-accent text-[#06201c] border-accent font-semibold hover:brightness-110; }
+  .btn-ghost { @apply border-transparent bg-transparent hover:bg-raised; }
+  .input { @apply bg-bg border border-line rounded-md px-2.5 py-1.5 text-fg placeholder:text-muted w-full; }
+  .tab { @apply px-3 py-1.5 rounded-md text-muted hover:text-fg; }
+  .tab-on { @apply bg-raised text-fg; }
+  .muted { @apply text-muted; }
+  .h1 { @apply text-xl font-semibold tracking-tight; }
+}
+
+@keyframes slide { from { transform: translate(var(--dx), var(--dy)); } }
+.piece-slide { animation: slide 0.16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .piece-slide { animation: none; } * { transition: none !important; } }
