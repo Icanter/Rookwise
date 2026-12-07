@@ -1,0 +1,80 @@
+name: Build ROOKWISE (Windows x64)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      stockfish_tag:
+        description: "Stockfish release tag (smaller builds = older tags)"
+        default: "sf_17.1"
+
+env:
+  STOCKFISH_TAG: ${{ github.event.inputs.stockfish_tag || 'sf_17.1' }}
+  STOCKFISH_ASSET: stockfish-windows-x86-64-avx2.zip
+
+jobs:
+  data:
+    name: Build puzzle and opening packs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y zstd
+      - run: node scripts/build-data.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: data-packs, path: public/*.json, retention-days: 7 }
+
+  test:
+    name: Tests (TypeScript + Rust)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      - run: npx tauri icon icon-source.svg
+      - name: Empty placeholder sidecar (tauri-build requires the file to exist; tests never run it)
+        run: New-Item -ItemType File -Force src-tauri/binaries/stockfish-x86_64-pc-windows-msvc.exe | Out-Null
+      - run: npm run build
+      - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  build:
+    name: Release build, installer and size check
+    needs: [data, test]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - uses: actions/download-artifact@v4
+        with: { name: data-packs, path: public }
+      - run: npm ci
+      - run: npx tauri icon icon-source.svg
+      - run: node scripts/fetch-stockfish.mjs
+      - run: npx tauri build
+      - name: Size report (fails the build over 100 MB)
+        run: node scripts/size-report.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ROOKWISE-windows-x64
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            size-report.json
+      - name: Attach to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            size-report.json
