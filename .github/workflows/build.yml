@@ -11,6 +11,9 @@ on:
         description: "Stockfish release tag (smaller builds = older tags)"
         default: "sf_17.1"
 
+permissions:
+  contents: write   # needed by the release step on tags (default token is read-only)
+
 env:
   STOCKFISH_TAG: ${{ github.event.inputs.stockfish_tag || 'sf_17.1' }}
   STOCKFISH_ASSET: stockfish-windows-x86-64-avx2.zip
