@@ -21,6 +21,11 @@ pub fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder().user_agent(UA).timeout(Duration::from_secs(45)).build().map_err(e2s)
 }
 
+/// For long-lived NDJSON streams (live play): no total timeout, because the response stays open.
+pub fn stream_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().user_agent(UA).connect_timeout(Duration::from_secs(15)).build().map_err(e2s)
+}
+
 fn http_err(status: u16) -> String {
     match status {
         404 => "Account not found".into(),

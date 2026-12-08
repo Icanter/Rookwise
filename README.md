@@ -43,19 +43,25 @@ npm run size                # real installer + installed-footprint report
 | Play: local two-player, vs Stockfish with strength levels, auto-save, hint | Done |
 | Analysis board: live multi-line Stockfish, eval bar, best-move arrow, opening names, explorer, tabs, annotations, resizable and rearrangeable panels | Done |
 | Game review: move classes (Brilliant to Blunder), accuracy, eval graph, phases, batch analysis, offline coach explanations, optional AI explanations | Done |
-| Puzzles: rated, daily, Rush, Survival, saved, themes, rating and streaks | Done (needs the data pack) |
+| Puzzles: rated, daily, Rush, Survival, saved, themes, rating and streaks | Done. Ships with 392 built-in mate puzzles (`scripts/gen-puzzles.mjs`); the CI build replaces them with the large Lichess set |
 | Openings: explorer, repertoire, practice and test | Done (needs the data pack) |
 | Endgame trainer, Guess the Move, Replay Battle | Done |
 | Personal Chess Memory: weaknesses, recommendations, weekly report, training plan | Done |
 | Lichess: OAuth2 PKCE in-app sign-in, token in Windows Credential Manager, game import, incremental sync | Done |
+| Lichess live play (Online tab): seek casual/rated games, clocks, resign/abort/draw, finished games imported automatically; no engine help during games | Done, untested against the live site |
 | Chess.com: public-API import and stats by username, sync with rate-limit handling | Done (see limits) |
 | Statistics, rating history, platform comparison, CSV export, backups and restore | Done |
 
 ## Honest limits (read this)
 
-- **Chess.com live play is not possible.** Chess.com offers no official live-play API or OAuth to third-party apps,
-  and scraping/automation is out of bounds. ROOKWISE links by username and imports games and public stats.
-- **Lichess live play (Board API) is not built yet.** Sign-in, import and sync are. See `docs/ROADMAP.md`.
+- **Chess.com live play inside ROOKWISE's own board is not possible.** Chess.com offers no official live-play API or OAuth
+  to third-party apps, and scraping/automation is out of bounds. Instead the Online tab opens chess.com in your Google Chrome (own profile, optional Board focus that shows only the board)
+  or, without Chrome, in a built-in window (no scripts, no access to the app) and imports your games when you close it. ROOKWISE links by
+  username and imports games and public stats.
+- **Lichess live play covers standard real-time games only.** No correspondence, variants, challenges to friends, chat or
+  takebacks yet. It needs the `board:play` permission, so sign out and in again if you signed in with an older build.
+  Lichess forbids engine help in these games, so the live screen has no engine, hints or explorer by design.
+  It follows the official Board API but has not been run against the live site yet: try a casual game first.
 - **Not implemented yet:** auto-updater (needs your signing key), desktop notifications, language selection,
   cloud sync, tactical pins/skewers detection (forks, mates, hanging pieces are detected), a Chess.com in-app sign-in.
 - **This code was written without being compiled in the authoring sandbox** (no Rust toolchain or network there).

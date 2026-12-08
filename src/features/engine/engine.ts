@@ -17,8 +17,11 @@ const entry = (id: number): Acc => {
 };
 const sorted = (a: Acc) => [...a.lines.values()].sort((x, y) => x.multipv - y.multipv);
 
-export function ensureEngine(): Promise<void> {
-  ready ??= (async () => {
+let listening: Promise<void> | null = null;
+
+/** Registered once for the app's lifetime; a restart must not stack duplicate listeners. */
+function attachListeners(): Promise<void> {
+  listening ??= (async () => {
     await listen<Line & { id: number }>("engine-info", (e) => {
       const { id, ...line } = e.payload;
       const a = entry(id);
@@ -31,7 +34,22 @@ export function ensureEngine(): Promise<void> {
       a.done = true;
       a.resolve?.({ id: e.payload.id, lines: sorted(a), best: a.best ?? null });
     });
-    await listen("engine-exit", () => { ready = null; });
+    await listen("engine-exit", () => {
+      ready = null;
+      // The process is gone: release anyone still waiting on a search so the UI cannot hang.
+      for (const [id, a] of searches) {
+        if (a.done) continue;
+        a.done = true;
+        a.resolve?.({ id, lines: sorted(a), best: null });
+      }
+    });
+  })().catch((e) => { listening = null; throw e; });
+  return listening;
+}
+
+export function ensureEngine(): Promise<void> {
+  ready ??= (async () => {
+    await attachListeners();
     await invoke("engine_start", { path: usePrefs.getState().enginePath || null });
   })().catch((e) => { ready = null; throw e; });
   return ready;

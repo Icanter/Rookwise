@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 struct Inner {
     child: Child,
@@ -170,6 +170,16 @@ pub fn engine_start(app: AppHandle, state: State<'_, EngineState>, path: Option<
                 }
             } else if line == "readyok" {
                 let _ = app.emit("engine-ready", ());
+            }
+        }
+        // Stockfish has exited (crash, killed, or quit). Free the slot so the next engine_start
+        // launches a fresh process instead of returning Ok with a dead one. A deliberate quit has
+        // already emptied the slot, so the pointer check leaves a newer engine untouched.
+        if let Some(st) = app.try_state::<EngineState>() {
+            if let Ok(mut g) = st.0.lock() {
+                if g.as_ref().map_or(false, |a| Arc::ptr_eq(a, &reader_inner)) {
+                    *g = None;
+                }
             }
         }
         let _ = app.emit("engine-exit", ());

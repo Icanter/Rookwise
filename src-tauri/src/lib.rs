@@ -1,8 +1,11 @@
 mod auth;
+mod chrome;
 mod db;
 mod engine;
 mod net;
+mod online;
 mod pgn;
+mod web;
 
 use tauri::{Manager, RunEvent};
 
@@ -12,6 +15,8 @@ pub fn run() {
             let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
             app.manage(db::Db::open(&dir)?);
             app.manage(engine::EngineState::default());
+            app.manage(online::OnlineState::default());
+            app.manage(chrome::ChromeState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -44,6 +49,22 @@ pub fn run() {
             auth::lichess_login,
             auth::lichess_logout,
             auth::lichess_token_present,
+            online::lichess_online_start,
+            online::lichess_online_stop,
+            online::lichess_seek,
+            online::lichess_seek_cancel,
+            online::lichess_game_open,
+            online::lichess_game_move,
+            online::lichess_game_action,
+            web::chesscom_open,
+            chrome::chrome_detect,
+            chrome::chrome_open,
+            chrome::chrome_state,
+            chrome::chrome_clip,
+            chrome::chrome_unclip,
+            chrome::chrome_place,
+            chrome::chrome_topmost,
+            chrome::chrome_close,
         ])
         .build(tauri::generate_context!())
         .expect("error while building ROOKWISE");

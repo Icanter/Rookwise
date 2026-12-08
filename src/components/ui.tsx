@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CLS_META, type Cls } from "../features/analysis/scoring";
+import { type Cls } from "../features/analysis/scoring";
+import { ClsIcon } from "../features/analysis/ClsIcon";
+import { usePrefs } from "../stores/prefs";
 
 interface ToastS { msg: string; kind: "ok" | "err"; n: number; show: (m: string, k?: "ok" | "err") => void }
 export const useToast = create<ToastS>((set) => ({ msg: "", kind: "ok", n: 0, show: (msg, kind = "ok") => set((s) => ({ msg, kind, n: s.n + 1 })) }));
@@ -9,13 +11,13 @@ export function Toaster() {
   const [vis, setVis] = useState(false);
   useEffect(() => { if (!msg) return; setVis(true); const t = setTimeout(() => setVis(false), 4500); return () => clearTimeout(t); }, [n]);
   if (!vis) return null;
-  return <div role="status" className={`fixed bottom-4 right-4 z-50 max-w-sm card px-4 py-3 shadow-xl border-l-4 ${kind === "err" ? "border-l-bad" : "border-l-accent"}`}>{msg}</div>;
+  return <div role="status" className={`fixed bottom-4 right-4 z-50 max-w-sm card !p-4 border-l-4 ${kind === "err" ? "border-l-bad" : "border-l-accent"}`}>{msg}</div>;
 }
 
 export const Card = ({ title, right, children, className = "" }: { title?: string; right?: ReactNode; children: ReactNode; className?: string }) => (
   <section className={`card ${className}`}>
     {title && <div className="card-h"><span>{title}</span>{right}</div>}
-    <div className="p-4">{children}</div>
+    <div>{children}</div>
   </section>
 );
 
@@ -36,33 +38,76 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 }
 
 export function ClsBadge({ cls }: { cls: Cls }) {
-  const m = CLS_META[cls];
-  return <span className="inline-flex items-center justify-center rounded-full text-[10px] font-bold w-5 h-5 text-black" style={{ background: m.color }} title={m.label}>{m.sym || "·"}</span>;
+  return <ClsIcon cls={cls} size={18} />;
 }
 
 /** Board column + resizable side panel. Width persists. */
+const SPLIT_MIN = 260, SPLIT_MAX = 760, SPLIT_DEFAULT = 380;
+
+/** Board column + resizable side panel. Drag the divider (or focus it and use the arrow keys); double-click resets. Width persists. */
 export function Split({ children, side, storeKey, swap = false }: { children: ReactNode; side: ReactNode; storeKey: string; swap?: boolean }) {
-  const [w, setW] = useState(() => Number(localStorage.getItem("split." + storeKey)) || 380);
-  const drag = useRef(false);
+  const [w, setW] = useState(() => { try { return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Number(localStorage.getItem("split." + storeKey)) || SPLIT_DEFAULT)); } catch { return SPLIT_DEFAULT; } });
+  const [dragging, setDragging] = useState(false);
+  const wRef = useRef(w);
+  wRef.current = w;
+  const save = (v: number) => { try { localStorage.setItem("split." + storeKey, String(v)); } catch { /* ignore */ } };
+  const clamp = (v: number) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(v)));
   useEffect(() => {
-    const mv = (e: PointerEvent) => { if (drag.current) setW((p) => { const n = Math.min(640, Math.max(280, swap ? e.clientX - 72 : window.innerWidth - e.clientX - 12)); return n === p ? p : n; }); };
-    const up = () => { if (drag.current) { drag.current = false; localStorage.setItem("split." + storeKey, String(w)); } };
+    if (!dragging) return;
+    const navW = document.querySelector("nav")?.getBoundingClientRect().width ?? 72;
+    const mv = (e: PointerEvent) => setW(clamp(swap ? e.clientX - navW : window.innerWidth - e.clientX));
+    const up = () => { setDragging(false); save(wRef.current); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
-    return () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
-  }, [w, swap, storeKey]);
+    document.body.style.cursor = "col-resize";
+    return () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.style.cursor = ""; };
+  }, [dragging, swap, storeKey]);
+  const nudge = (d: number) => setW((x) => { const n = clamp(x + d); save(n); return n; });
   return (
-    <div className={`flex h-full gap-0 ${swap ? "flex-row-reverse" : ""}`}>
+    <div className={`flex h-full gap-0 ${swap ? "flex-row-reverse" : ""} ${dragging ? "select-none" : ""}`}>
       <div className="flex-1 min-w-0 overflow-auto p-4">{children}</div>
-      <div role="separator" aria-orientation="vertical" tabIndex={0} className="w-1.5 cursor-col-resize hover:bg-accent/40 shrink-0"
-        onPointerDown={() => { drag.current = true; }}
-        onKeyDown={(e) => { if (e.key === "ArrowLeft") setW((x) => x + 20); if (e.key === "ArrowRight") setW((x) => x - 20); }} />
+      <div role="separator" aria-orientation="vertical" aria-label="Resize side panel" aria-valuemin={SPLIT_MIN} aria-valuemax={SPLIT_MAX} aria-valuenow={w} tabIndex={0} title="Drag to resize, double-click to reset"
+        className="group w-2 shrink-0 cursor-col-resize flex justify-center touch-none"
+        onPointerDown={(e) => { e.preventDefault(); setDragging(true); }}
+        onDoubleClick={() => { setW(SPLIT_DEFAULT); save(SPLIT_DEFAULT); }}
+        onKeyDown={(e) => { const dir = swap ? 1 : -1; if (e.key === "ArrowLeft") { e.preventDefault(); nudge(-dir * 20); } if (e.key === "ArrowRight") { e.preventDefault(); nudge(dir * 20); } }}>
+        <div className={`w-px h-full transition-colors ${dragging ? "bg-accent" : "bg-line group-hover:bg-accent/70 group-focus-visible:bg-accent"}`} />
+      </div>
       <div className="shrink-0 overflow-auto p-3 flex flex-col gap-3" style={{ width: w }}>{side}</div>
     </div>
   );
 }
 
+export const BOARD_MIN = 40, BOARD_MAX = 140;
+
+/** Board container whose width follows the "board size" preference. Drag the corner grip (or focus it and use the arrow keys); double-click resets. */
 export function BoardBox({ size, children }: { size: number; children: ReactNode }) {
-  return <div className="mx-auto grid gap-2" style={{ width: `min(100%, calc((100vh - 200px) * ${size / 100}))` }}>{children}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ x: number; y: number; w: number } | null>(null);
+  const set = (v: number) => usePrefs.getState().set({ boardSize: Math.min(BOARD_MAX, Math.max(BOARD_MIN, Math.round(v))) });
+  const unit = () => Math.max(200, window.innerHeight - 200) / 100; // px per size percent
+  useEffect(() => {
+    if (!drag) return;
+    const mv = (e: PointerEvent) => {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      set((drag.w + 2 * (Math.abs(dx) > Math.abs(dy) ? dx : dy)) / unit()); // the box is centred, so it grows on both sides
+    };
+    const up = () => setDrag(null);
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    document.body.style.cursor = "nwse-resize";
+    return () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.style.cursor = ""; };
+  }, [drag]);
+  return (
+    <div ref={ref} className={`relative mx-auto grid gap-2 ${drag ? "select-none" : ""}`} style={{ width: `min(100%, calc((100vh - 200px) * ${size / 100}))` }}>
+      {children}
+      <div role="slider" tabIndex={0} aria-label="Board size" aria-valuemin={BOARD_MIN} aria-valuemax={BOARD_MAX} aria-valuenow={size} title="Drag to resize the board, double-click to reset"
+        className="absolute -right-3 -bottom-3 w-6 h-6 grid place-items-center rounded-md text-muted hover:text-fg hover:bg-raised cursor-nwse-resize touch-none"
+        onPointerDown={(e) => { e.preventDefault(); setDrag({ x: e.clientX, y: e.clientY, w: ref.current?.offsetWidth ?? 600 }); }}
+        onDoubleClick={() => set(100)}
+        onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); set(size + 5); } if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); set(size - 5); } }}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M11 5L5 11M11 9l-2 2" /></svg>
+      </div>
+    </div>
+  );
 }
 
 export function LineChart({ data, height = 150, color = "rgb(var(--accent))", onPick, marker, yDomain, zeroLine = false, fill = false }: {

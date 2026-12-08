@@ -28,27 +28,27 @@ export default function Settings() {
         <h1 className="h1">Settings</h1>
 
         <Card title="Chess.com">
-          <p className="muted text-[13px] mb-3 leading-relaxed">Chess.com's public API is read-only: ROOKWISE imports your games and statistics by username. Chess.com does not offer live play or sign-in to third-party apps, so live games stay on chess.com.</p>
+          <p className="help mb-4">Import games and stats by username (read-only public API). Live play is on the Online tab.</p>
           {acct("chesscom") ? (
             <div className={row}><span>Linked as <b>{acct("chesscom")!.username}</b></span><span className="muted">last sync {fmtAgo(acct("chesscom")!.last_sync)}</span>
               <select aria-label="Months to sync" className="input w-auto" value={months} onChange={(e) => setMonths(+e.target.value)}>{[1, 3, 6, 12, 36, 120].map((m) => <option key={m} value={m}>{m} mo</option>)}</select>
-              <button className="btn btn-primary" disabled={!!busy} onClick={() => run("cc", async () => report(await api.chesscomSync(acct("chesscom")!.username, months)))}>{busy === "cc" ? "Syncing..." : "Sync now"}</button>
+              <button className="btn" disabled={!!busy} onClick={() => run("cc", async () => report(await api.chesscomSync(acct("chesscom")!.username, months)))}>{busy === "cc" ? "Syncing..." : "Sync now"}</button>
               <button className="btn" onClick={() => run("ccx", () => api.unlinkAccount("chesscom"))}>Unlink</button>
               {acct("chesscom")!.last_error && <span className="text-bad text-xs w-full">{acct("chesscom")!.last_error}</span>}</div>
           ) : (
             <div className={row}><input className="input w-56" placeholder="Chess.com username" value={names.chesscom} onChange={(e) => setNames({ ...names, chesscom: e.target.value })} />
-              <button className="btn btn-primary" onClick={() => run("ccl", async () => { await api.chesscomProfile(names.chesscom); await api.linkAccount("chesscom", names.chesscom); })}>Link account</button></div>
+              <button className="btn" onClick={() => run("ccl", async () => { await api.chesscomProfile(names.chesscom); await api.linkAccount("chesscom", names.chesscom); })}>Link account</button></div>
           )}
         </Card>
 
         <Card title="Lichess">
-          <p className="muted text-[13px] mb-3 leading-relaxed">Sign in with OAuth2 (PKCE) in a ROOKWISE window. The token is kept in the Windows Credential Manager, never in the app database. You can also link by username only, which imports public games.</p>
+          <p className="help mb-4">Sign in to import games and play live. The token stays in Windows Credential Manager. Signed in before the Online tab? Sign out and in again to grant play permission.</p>
           {acct("lichess") ? (
             <div className={row}><span>Connected as <b>{acct("lichess")!.username}</b></span><span className="muted">last sync {fmtAgo(acct("lichess")!.last_sync)}</span>
-              <button className="btn btn-primary" disabled={!!busy} onClick={() => run("li", async () => report(await api.lichessSync(acct("lichess")!.username, 1000)))}>{busy === "li" ? "Syncing..." : "Sync now"}</button>
+              <button className="btn" disabled={!!busy} onClick={() => run("li", async () => report(await api.lichessSync(acct("lichess")!.username, 1000)))}>{busy === "li" ? "Syncing..." : "Sync now"}</button>
               <button className="btn" onClick={() => run("lix", api.lichessLogout)}>Sign out</button></div>
           ) : (
-            <div className={row}><button className="btn btn-primary" disabled={!!busy} onClick={() => run("lil", async () => { const n = await api.lichessLogin(); toast.show(`Connected to Lichess as ${n}`); })}>{busy === "lil" ? "Waiting for sign-in..." : "Sign in with Lichess"}</button>
+            <div className={row}><button className="btn" disabled={!!busy} onClick={() => run("lil", async () => { const n = await api.lichessLogin(); toast.show(`Connected to Lichess as ${n}`); })}>{busy === "lil" ? "Waiting for sign-in..." : "Sign in with Lichess"}</button>
               <span className="muted">or</span><input className="input w-44" placeholder="username" value={names.lichess} onChange={(e) => setNames({ ...names, lichess: e.target.value })} />
               <button className="btn" onClick={() => run("lilk", async () => { await api.lichessProfile(names.lichess); await api.linkAccount("lichess", names.lichess); })}>Link</button></div>
           )}
@@ -67,12 +67,12 @@ export default function Settings() {
 
         <Card title="Appearance">
           <div className="grid gap-3">
-            <div className={row}><span className="w-40 muted">Theme</span>{(["dark", "light"] as const).map((t) => <button key={t} className={`btn ${p.theme === t ? "btn-primary" : ""}`} onClick={() => p.set({ theme: t })}>{t}</button>)}
+            <div className={row}><span className="w-40 muted">Theme</span>{(["dark", "light"] as const).map((t) => <button key={t} className={`btn ${p.theme === t ? "tile-on" : ""}`} onClick={() => p.set({ theme: t })}>{t}</button>)}
               <span className="muted ml-4">Accent</span><input type="color" aria-label="Accent colour" value={p.accent || "#2dd4bf"} onChange={(e) => p.set({ accent: e.target.value })} /></div>
             <div className={row}><span className="w-40 muted">Board colours</span>{BOARD_THEMES.map((t) => <button key={t.id} className="btn px-2" onClick={() => p.set({ boardLight: t.light, boardDark: t.dark })} title={t.name}><span className="inline-block w-4 h-4" style={{ background: t.light }} /><span className="inline-block w-4 h-4" style={{ background: t.dark }} />{t.name}</button>)}
               <input type="color" aria-label="Light squares" value={p.boardLight} onChange={(e) => p.set({ boardLight: e.target.value })} /><input type="color" aria-label="Dark squares" value={p.boardDark} onChange={(e) => p.set({ boardDark: e.target.value })} /></div>
-            <div className={row}><span className="w-40 muted">Piece style</span>{(["solid", "line"] as const).map((t) => <button key={t} className={`btn ${p.pieceStyle === t ? "btn-primary" : ""}`} onClick={() => p.set({ pieceStyle: t })}>{t}</button>)}</div>
-            <div className={row}><span className="w-40 muted">Board size</span><input type="range" min={50} max={100} value={p.boardSize} onChange={(e) => p.set({ boardSize: +e.target.value })} aria-label="Board size" /><span>{p.boardSize}%</span></div>
+            <div className={row}><span className="w-40 muted">Piece style</span>{(["solid", "line"] as const).map((t) => <button key={t} className={`btn ${p.pieceStyle === t ? "tile-on" : ""}`} onClick={() => p.set({ pieceStyle: t })}>{t}</button>)}</div>
+            <div className={row}><span className="w-40 muted">Board size</span><input type="range" min={40} max={140} value={p.boardSize} onChange={(e) => p.set({ boardSize: +e.target.value })} aria-label="Board size" /><span>{p.boardSize}%</span></div>
             <div className="flex gap-5 flex-wrap">{([["coords", "Coordinates"], ["legalDots", "Legal move dots"], ["animations", "Move animation"], ["sound", "Sound"]] as const).map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" checked={p[k]} onChange={(e) => p.set({ [k]: e.target.checked })} />{l}</label>)}</div>
           </div>
         </Card>
@@ -88,7 +88,7 @@ export default function Settings() {
           </div>
         </Card>
 
-        <Card title="Keyboard shortcuts"><div className="grid grid-cols-2 gap-1 text-[13px] muted"><span>Ctrl+1…9: switch page</span><span>← →: previous / next move</span><span>↑ ↓: first / last move</span><span>F: flip board</span></div></Card>
+        <Card title="Keyboard shortcuts"><div className="grid grid-cols-2 gap-1 text-[13px] muted"><span>Ctrl+1…9, Ctrl+0: switch page</span><span>← →: previous / next move</span><span>↑ ↓: first / last move</span><span>F: flip board</span></div></Card>
       </div>
     </div>
   );

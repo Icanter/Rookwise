@@ -1,6 +1,8 @@
 import { Chess, type Square } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../../stores/prefs";
+import { ClsGlyph } from "../analysis/ClsIcon";
+import type { Cls } from "../analysis/scoring";
 
 export interface Arrow { from: string; to: string; color: string }
 interface Props {
@@ -10,6 +12,8 @@ interface Props {
   movable?: "w" | "b" | "both" | null;
   lastMove?: { from: string; to: string } | null;
   arrows?: Arrow[];
+  /** move-classification badge shown on a square (game review) */
+  badge?: { square: string; cls: Cls } | null;
   hint?: string | null;
   onMove?: (from: string, to: string, promotion?: string) => boolean | void;
 }
@@ -20,7 +24,7 @@ const sqXY = (sq: string, flip: boolean) => {
   return { x: (flip ? 7 - f : f) * 100, y: (flip ? r : 7 - r) * 100 };
 };
 
-export function Board({ fen, orientation = "w", movable = "both", lastMove, arrows = [], hint, onMove }: Props) {
+export function Board({ fen, orientation = "w", movable = "both", lastMove, arrows = [], badge, hint, onMove }: Props) {
   const p = usePrefs();
   const flip = orientation === "b";
   const svgRef = useRef<SVGSVGElement>(null);
@@ -122,6 +126,7 @@ export function Board({ fen, orientation = "w", movable = "both", lastMove, arro
           : <circle key={m.to} cx={x + 50} cy={y + 50} r={15} fill="rgb(var(--fg))" fillOpacity={0.4} pointerEvents="none" />;
       })}
       {pieces}
+      {badge && (() => { const q = sqXY(badge.square, flip); return <g transform={`translate(${q.x + 58} ${q.y + 2}) scale(1.6)`} pointerEvents="none"><ClsGlyph cls={badge.cls} /></g>; })()}
       {arrows.map((a, i) => {
         const s = sqXY(a.from, flip), t = sqXY(a.to, flip);
         const x1 = s.x + 50, y1 = s.y + 50, x2 = t.x + 50, y2 = t.y + 50;

@@ -63,7 +63,7 @@ function Explorer({ list, rep, saveRep, games, prefsSize }: { list: Opening[]; r
       <Card title="Moves"><MoveList sans={g.sans} cursor={g.cursor} onGo={g.goTo} /><div className="flex gap-1.5 mt-2"><button className="btn" onClick={() => g.reset()}>Reset</button><button className="btn" onClick={g.undo}>Back</button></div></Card>
       <Card title="Personal repertoire">
         <div className="flex gap-1.5 items-center mb-2"><span className="muted">Add this line as</span>
-          <button className={`btn ${color === "w" ? "btn-primary" : ""}`} onClick={() => setColor("w")}>White</button><button className={`btn ${color === "b" ? "btn-primary" : ""}`} onClick={() => setColor("b")}>Black</button>
+          <button className={`btn ${color === "w" ? "tile-on" : ""}`} onClick={() => setColor("w")}>White</button><button className={`btn ${color === "b" ? "tile-on" : ""}`} onClick={() => setColor("b")}>Black</button>
           <button className="btn" disabled={sans.length < 2} onClick={() => saveRep([...rep, { name: cur?.name ?? sans.slice(0, 6).join(" "), color, sans }])}>Add</button></div>
         {rep.length ? rep.map((r, i) => <div key={i} className="flex items-center gap-2 py-0.5"><span className="flex-1 truncate">{r.name} <span className="muted">({r.color === "w" ? "White" : "Black"}, {r.sans.length} plies)</span></span><button className="btn px-2 py-0.5" onClick={() => saveRep(rep.filter((_, j) => j !== i))} aria-label={`Remove ${r.name}`}>×</button></div>) : <span className="muted">Nothing saved yet. Play a line on the board, then add it.</span>}
       </Card>
@@ -119,7 +119,7 @@ function Trainer({ list, rep, toast }: { list: Opening[]; rep: Rep[]; toast: (m:
 
   return (
     <Split storeKey="opentrain" side={<>
-      <Card title="Mode"><div className="flex gap-1.5"><button className={`btn ${!testMode ? "btn-primary" : ""}`} onClick={() => setTestMode(false)}>Practice</button><button className={`btn ${testMode ? "btn-primary" : ""}`} onClick={() => setTestMode(true)}>Test</button></div>
+      <Card title="Mode"><div className="flex gap-1.5"><button className={`btn ${!testMode ? "tile-on" : ""}`} onClick={() => setTestMode(false)}>Practice</button><button className={`btn ${testMode ? "tile-on" : ""}`} onClick={() => setTestMode(true)}>Test</button></div>
         <p className="muted text-xs mt-2">Practice lets you retry and shows hints. Test restarts the line on any mistake.</p></Card>
       <Card title="Choose a line">
         <input className="input mb-2" placeholder="Search any opening, e.g. Sicilian" value={q} onChange={(e) => setQ(e.target.value)} />

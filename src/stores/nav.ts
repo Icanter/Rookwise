@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type Page = "dashboard" | "play" | "puzzles" | "training" | "analysis" | "openings" | "history" | "statistics" | "settings";
+export type Page = "dashboard" | "play" | "online" | "puzzles" | "training" | "analysis" | "openings" | "history" | "statistics" | "settings";
 interface Nav {
   page: Page;
   params: any;

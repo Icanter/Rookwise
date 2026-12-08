@@ -5,6 +5,7 @@ import { MoveList } from "../features/chess/MoveList";
 import { START_FEN, buildPgn, parsePgn, pvToSan, useGame, validFen } from "../features/chess/rules";
 import { go, lineEval, stopEngine, type Line } from "../features/engine/engine";
 import { reviewGame, parseClocks, type GameReview } from "../features/analysis/review";
+import { ClsIcon } from "../features/analysis/ClsIcon";
 import { CLS_META, evalToCp, fmtEval, winPct, type Cls } from "../features/analysis/scoring";
 import { askAI, explainPly, gameReport, type Level } from "../features/ai-coach/coach";
 import { continuations, identify, loadOpenings, type Opening } from "../features/openings/openings";
@@ -219,7 +220,7 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
       <BoardBox size={prefs.boardSize}>
         <div className="flex gap-2 aspect-square">
           <EvalBar whitePct={whitePct} label={g.status.over ? g.status.result : fmtEval(topEval)} orientation={orient} />
-          <div className="flex-1"><Board fen={g.fen} orientation={orient} movable="both" lastMove={g.last} arrows={arrows} onMove={(f, t, p) => !!g.play(f, t, p)} /></div>
+          <div className="flex-1"><Board fen={g.fen} orientation={orient} movable="both" lastMove={g.last} badge={ply && g.last ? { square: g.last.to, cls: ply.cls } : null} arrows={arrows} onMove={(f, t, p) => !!g.play(f, t, p)} /></div>
         </div>
         <div className="flex gap-1.5 justify-center">
           <button className="btn" aria-label="First move" onClick={() => g.goTo(0)}>«</button>
@@ -227,7 +228,7 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
           <button className="btn" aria-label="Next move" onClick={() => g.goTo(g.cursor + 1)}>›</button>
           <button className="btn" aria-label="Last move" onClick={() => g.goTo(g.sans.length)}>»</button>
         </div>
-        {ply && <div className="text-center text-sm"><span style={{ color: CLS_META[ply.cls].color }} className="font-semibold">{ply.san} {CLS_META[ply.cls].label}</span>{ply.loss > 5 && <span className="muted"> · best was {ply.bestSan}</span>}</div>}
+        {ply && <div className="flex items-center justify-center gap-2 text-sm"><ClsIcon cls={ply.cls} size={22} /><span style={{ color: CLS_META[ply.cls].color }} className="font-semibold">{ply.san} is {CLS_META[ply.cls].label.toLowerCase()}</span>{ply.loss > 5 && <span className="muted"> · best was {ply.bestSan}</span>}</div>}
       </BoardBox>
     </Split>
   );
@@ -267,7 +268,7 @@ function ReviewSummary({ r, meta, cursor, goTo }: { r: GameReview; meta: { white
       <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-0.5 text-[13px] items-center">
         <span /><span className="font-semibold truncate max-w-[90px]">{meta.white}</span><span className="font-semibold truncate max-w-[90px]">{meta.black}</span>
         <span className="muted">Accuracy</span><span className="tabular-nums">{r.accWhite.toFixed(1)}%</span><span className="tabular-nums">{r.accBlack.toFixed(1)}%</span>
-        {order.map((c) => (<div key={c} className="contents"><span style={{ color: CLS_META[c].color }}>{CLS_META[c].label}</span><span className="tabular-nums">{r.counts.w[c]}</span><span className="tabular-nums">{r.counts.b[c]}</span></div>))}
+        {order.map((c) => (<div key={c} className="contents"><span className="flex items-center gap-1.5" style={{ color: CLS_META[c].color }}><ClsIcon cls={c} size={16} />{CLS_META[c].label}</span><span className="tabular-nums">{r.counts.w[c]}</span><span className="tabular-nums">{r.counts.b[c]}</span></div>))}
       </div>
     </div>
   );

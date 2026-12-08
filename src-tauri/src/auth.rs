@@ -14,6 +14,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 const CLIENT_ID: &str = "rookwise-desktop"; // public client: PKCE, no secret
+/// Play games through the Board API (see online.rs). Tokens issued before this scope was added
+/// cannot play; the user signs out and in again.
+const SCOPE: &str = "board:play";
 
 fn rand_str(n: usize) -> String {
     rand::thread_rng().sample_iter(&Alphanumeric).take(n).map(char::from).collect()
@@ -38,11 +41,12 @@ pub async fn lichess_login(app: AppHandle, db: State<'_, Db>) -> Result<String, 
     let port = listener.local_addr().map_err(e2s)?.port();
     let redirect = format!("http://127.0.0.1:{}/callback", port);
     let url = format!(
-        "https://lichess.org/oauth?response_type=code&client_id={}&redirect_uri={}&code_challenge_method=S256&code_challenge={}&state={}",
+        "https://lichess.org/oauth?response_type=code&client_id={}&redirect_uri={}&code_challenge_method=S256&code_challenge={}&state={}&scope={}",
         CLIENT_ID,
         urlencoding::encode(&redirect),
         challenge,
-        state
+        state,
+        urlencoding::encode(SCOPE)
     );
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let tx = Mutex::new(Some(tx));
@@ -59,23 +63,38 @@ pub async fn lichess_login(app: AppHandle, db: State<'_, Db>) -> Result<String, 
         }
     });
 
-    let accepted = tokio::select! {
-        r = tokio::time::timeout(Duration::from_secs(300), listener.accept()) => r,
-        _ = rx => { return Err("Sign-in was cancelled".into()); }
-    };
-    let (mut sock, _) = match accepted {
-        Ok(Ok(s)) => s,
-        _ => {
-            close_window(&app);
-            return Err("Sign-in timed out".into());
+    // Wait for the redirect. Browsers may also ask for /favicon.ico or probe the port first, so keep
+    // accepting until the real /callback arrives (or the window is closed / 5 minutes pass).
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(300);
+    let page = "<html><body style='font-family:system-ui;background:#171819;color:#f5f5f6;display:grid;place-items:center;height:100vh'><p>ROOKWISE is connected. You can close this window.</p></body></html>";
+    let mut rx = rx;
+    let query = loop {
+        let accepted = tokio::select! {
+            r = tokio::time::timeout_at(deadline, listener.accept()) => r,
+            _ = &mut rx => { return Err("Sign-in was cancelled".into()); }
+        };
+        let (mut sock, _) = match accepted {
+            Ok(Ok(s)) => s,
+            _ => {
+                close_window(&app);
+                return Err("Sign-in timed out".into());
+            }
+        };
+        let mut buf = vec![0u8; 8192];
+        let n = match tokio::time::timeout(Duration::from_secs(5), sock.read(&mut buf)).await {
+            Ok(Ok(n)) => n,
+            _ => continue,
+        };
+        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+        let target = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("").to_string();
+        let (path, q) = target.split_once('?').unwrap_or((target.as_str(), ""));
+        if path != "/callback" || q.is_empty() {
+            let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            continue;
         }
+        let _ = sock.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", page.len(), page).as_bytes()).await;
+        break q.to_string();
     };
-    let mut buf = vec![0u8; 4096];
-    let n = sock.read(&mut buf).await.map_err(e2s)?;
-    let req = String::from_utf8_lossy(&buf[..n]).to_string();
-    let query = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|p| p.split_once('?')).map(|x| x.1).unwrap_or("").to_string();
-    let page = "<html><body style='font-family:system-ui;background:#0e1218;color:#e7ecf3;display:grid;place-items:center;height:100vh'><p>ROOKWISE is connected. You can close this window.</p></body></html>";
-    let _ = sock.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", page.len(), page).as_bytes()).await;
     close_window(&app);
 
     if let Some(err) = query_param(&query, "error") {
@@ -94,14 +113,24 @@ pub async fn lichess_login(app: AppHandle, db: State<'_, Db>) -> Result<String, 
         .await
         .map_err(e2s)?;
     if !r.status().is_success() {
-        return Err(format!("Token exchange failed (HTTP {})", r.status().as_u16()));
+        let code = r.status().as_u16();
+        let body: Value = r.json().await.unwrap_or(Value::Null);
+        let why = body["error_description"].as_str().or(body["error"].as_str()).unwrap_or("no details");
+        return Err(format!("Token exchange failed (HTTP {}): {}", code, why));
     }
     let tok = r.json::<Value>().await.map_err(e2s)?["access_token"].as_str().ok_or("No access token returned")?.to_string();
     keyring::Entry::new("rookwise", "lichess").map_err(e2s)?.set_password(&tok).map_err(e2s)?;
 
-    let acct: Value = c.get("https://lichess.org/api/account").bearer_auth(&tok).send().await.map_err(e2s)?.json().await.map_err(e2s)?;
+    let ar = c.get("https://lichess.org/api/account").bearer_auth(&tok).send().await.map_err(e2s)?;
+    if !ar.status().is_success() {
+        return Err(format!("Signed in, but Lichess refused the account lookup (HTTP {})", ar.status().as_u16()));
+    }
+    let acct: Value = ar.json().await.map_err(e2s)?;
     let name = acct["username"].as_str().ok_or("Could not read account name")?.to_string();
-    account_touch(&db.conn.lock().map_err(e2s)?, "lichess", &name, None)?;
+    {
+        let conn = db.conn.lock().map_err(e2s)?;
+        account_touch(&conn, "lichess", &name, None)?;
+    }
     Ok(name)
 }
 

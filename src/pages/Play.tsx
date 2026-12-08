@@ -31,7 +31,7 @@ function Setup({ initial, onStart }: { initial: any; onStart: (c: Cfg) => void }
   const [custom, setCustom] = useState({ m: "10", i: "0" });
   const [fen, setFen] = useState(initial?.fen ?? "");
   const err = fen.trim() ? validFen(fen) : null;
-  const seg = (on: boolean) => `btn ${on ? "btn-primary" : ""}`;
+  const seg = (on: boolean) => `btn ${on ? "tile-on" : ""}`;
   return (
     <div className="h-full overflow-auto p-6">
       <div className="max-w-3xl mx-auto grid gap-4">
@@ -68,7 +68,7 @@ function Setup({ initial, onStart }: { initial: any; onStart: (c: Cfg) => void }
           {err && <div className="text-bad text-xs mt-1">{err}</div>}
         </Card>
         <Card title="Online play">
-          <p className="muted leading-relaxed">Chess.com does not offer live play to third-party apps, so ROOKWISE links accounts for game import and statistics only. Online games on Lichess and Chess.com are played on their own sites; ROOKWISE has no multiplayer servers of its own. Link accounts in Settings.</p>
+          <p className="help">Live games on Lichess and Chess.com are on the Online tab.</p>
         </Card>
         <div><button className="btn btn-primary px-6 py-2" disabled={!!err} onClick={() => onStart({ mode, human: color === "r" ? (Math.random() < 0.5 ? "w" : "b") : color, levelId, base: tc[0], inc: tc[1], fen: fen.trim() || undefined, goal: initial?.goal })}>Start game</button></div>
       </div>

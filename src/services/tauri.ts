@@ -48,6 +48,15 @@ export const api = {
   backupList: () => invoke<string[]>("backup_list"),
   backupRestore: (name: string) => invoke<void>("backup_restore", { name }),
   dataDir: () => invoke<string>("data_dir"),
+  chesscomOpen: () => invoke<void>("chesscom_open"),
+  chromeDetect: () => invoke<string | null>("chrome_detect"),
+  chromeOpen: () => invoke<void>("chrome_open"),
+  chromeState: () => invoke<{ running: boolean; window: { x: number; y: number; w: number; h: number; cx: number; cy: number; cw: number; ch: number } | null }>("chrome_state"),
+  chromeClip: (board: { x: number; y: number; w: number; h: number }) => invoke<unknown>("chrome_clip", { board }),
+  chromeUnclip: () => invoke<void>("chrome_unclip"),
+  chromePlace: (x: number, y: number, w: number, h: number) => invoke<void>("chrome_place", { x, y, w, h }),
+  chromeTopmost: (on: boolean) => invoke<void>("chrome_topmost", { on }),
+  chromeClose: () => invoke<void>("chrome_close"),
 };
 
 export const errText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));
