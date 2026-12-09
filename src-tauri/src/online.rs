@@ -137,6 +137,16 @@ pub fn validate_seek(s: &SeekReq) -> Result<Vec<(&'static str, String)>, String>
     if s.minutes == 0.0 && s.increment == 0 {
         return Err("Choose a time control".into());
     }
+    const MINUTES: [f64; 5] = [0.25, 0.5, 0.75, 1.0, 1.5];
+    let minutes_ok = s.minutes == 0.0 || MINUTES.contains(&s.minutes) || (s.minutes >= 2.0 && s.minutes.fract() == 0.0);
+    let inc_ok = s.increment <= 20 || [25, 30, 35, 40, 45, 60, 90, 120, 150, 180].contains(&s.increment);
+    if !minutes_ok || !inc_ok {
+        return Err("Lichess does not accept that time control. Pick a preset or a whole number of minutes".into());
+    }
+    // Lichess's Board API (third-party boards) only allows Blitz and slower: estimated duration of at least 180 s.
+    if s.minutes * 60.0 + 40.0 * (s.increment as f64) < 180.0 {
+        return Err("Lichess does not allow Bullet in third-party apps. Choose 3+0 or slower".into());
+    }
     if !["random", "white", "black"].contains(&s.color.as_str()) {
         return Err("Unknown colour".into());
     }
@@ -467,8 +477,14 @@ mod tests {
         assert!(f.contains(&("time", "5".to_string())));
         assert!(f.contains(&("rated", "true".to_string())));
         assert!(f.contains(&("variant", "standard".to_string())));
-        let quarter = SeekReq { minutes: 0.25, increment: 0, rated: false, color: "white".into() };
-        assert!(validate_seek(&quarter).unwrap().contains(&("time", "0.25".to_string())));
+        // Bullet and faster are refused (Board API), as are values Lichess's form does not offer
+        for (m, i) in [(0.25, 0u32), (1.0, 0), (2.0, 1), (1.0, 2)] {
+            assert!(validate_seek(&SeekReq { minutes: m, increment: i, rated: false, color: "white".into() }).is_err(), "{m}+{i}");
+        }
+        assert!(validate_seek(&SeekReq { minutes: 3.0, increment: 0, rated: false, color: "white".into() }).is_ok());
+        assert!(validate_seek(&SeekReq { minutes: 7.5, increment: 0, rated: false, color: "white".into() }).is_err());
+        assert!(validate_seek(&SeekReq { minutes: 5.0, increment: 22, rated: false, color: "white".into() }).is_err());
+        assert!(validate_seek(&SeekReq { minutes: 5.0, increment: 25, rated: false, color: "white".into() }).is_ok());
         assert!(validate_seek(&SeekReq { minutes: 0.0, increment: 0, rated: false, color: "random".into() }).is_err());
         assert!(validate_seek(&SeekReq { minutes: 500.0, increment: 0, rated: false, color: "random".into() }).is_err());
         assert!(validate_seek(&SeekReq { minutes: f64::NAN, increment: 0, rated: false, color: "random".into() }).is_err());

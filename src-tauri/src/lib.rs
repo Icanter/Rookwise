@@ -46,6 +46,7 @@ pub fn run() {
             net::coach_key_clear,
             net::coach_key_status,
             net::coach_ask,
+            net::coach_free,
             auth::lichess_login,
             auth::lichess_logout,
             auth::lichess_token_present,

@@ -255,3 +255,42 @@ pub async fn coach_ask(system: String, prompt: String) -> Result<String, String>
     }
     Ok(v["content"][0]["text"].as_str().unwrap_or("").to_string())
 }
+
+/// Free, keyless AI used ONLY for the "Why was this move rated that way?" explanation in Analysis.
+/// Sent only when the user presses that button; contains just the move/position text the UI builds.
+/// Uses Pollinations' anonymous OpenAI-compatible endpoint. It has no sign-in, so it can be rate limited or
+/// change without notice; the UI then falls back to the built-in offline explanation.
+#[tauri::command]
+pub async fn coach_free(system: String, prompt: String) -> Result<String, String> {
+    if prompt.len() > 6_000 || system.len() > 4_000 {
+        return Err("Prompt too long".into());
+    }
+    let body = json!({
+        "model": "openai",
+        "max_tokens": 500,
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": prompt }
+        ]
+    });
+    let r = client()?
+        .post("https://text.pollinations.ai/openai")
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(45))
+        .send()
+        .await
+        .map_err(|_| "The free AI service could not be reached".to_string())?;
+    let st = r.status();
+    if st.as_u16() == 429 {
+        return Err("The free AI service is busy. Try again in a minute".into());
+    }
+    let v: Value = r.json().await.map_err(|_| "The free AI service sent an unreadable answer".to_string())?;
+    if !st.is_success() {
+        return Err("The free AI service is unavailable right now".into());
+    }
+    let text = v["choices"][0]["message"]["content"].as_str().unwrap_or("").trim().to_string();
+    if text.is_empty() {
+        return Err("The free AI service returned an empty answer".into());
+    }
+    Ok(text.chars().take(2_500).collect())
+}
