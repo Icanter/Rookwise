@@ -112,3 +112,19 @@ describe("live game model", () => {
     expect(snapMinutes(999)).toBe(179);
   });
 });
+
+import { boardAllowed, snapIncrement } from "../src/features/online/model";
+describe("Lichess board limits", () => {
+  it("refuses bullet and faster", () => {
+    expect(boardAllowed(1, 0)).toBe(false);
+    expect(boardAllowed(2, 1)).toBe(false);
+    expect(boardAllowed(3, 0)).toBe(true);
+    expect(boardAllowed(5, 3)).toBe(true);
+  });
+  it("snaps increments to the values Lichess offers", () => {
+    expect(snapIncrement(22)).toBeLessThanOrEqual(25);
+    expect([20, 25]).toContain(snapIncrement(22));
+    expect(snapIncrement(3)).toBe(3);
+    expect(snapIncrement(-4)).toBe(0);
+  });
+});

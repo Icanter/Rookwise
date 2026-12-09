@@ -27,7 +27,7 @@ Prerequisites: Node 22+, Rust (stable, MSVC toolchain), Visual Studio Build Tool
 
 ```
 npm ci
-npm run build:data          # puzzle + opening packs (add --skip-puzzles to skip the 250 MB download)
+npm run build:data          # puzzle + opening packs (downloads ~40 MB; add --skip-puzzles to skip it)
 npx tauri icon icon-source.svg
 npm run fetch:stockfish     # downloads Stockfish into src-tauri/binaries
 npm run tauri build
