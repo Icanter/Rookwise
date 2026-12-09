@@ -61,7 +61,8 @@ export default function Settings() {
             <div className={row}><span className="w-40 muted">AI explanations</span>
               {hasKey ? <><span>API key saved in Credential Manager</span><button className="btn" onClick={async () => { await api.coachKeyClear(); setHasKey(false); }}>Remove key</button></> :
                 <><input className="input flex-1" type="password" placeholder="Anthropic API key (optional)" value={key} onChange={(e) => setKey(e.target.value)} /><button className="btn" onClick={() => run("key", async () => { await api.coachKeySet(key); setKey(""); setHasKey(true); })}>Save</button></>}</div>
-            <p className="muted text-xs">Analysis and offline explanations never leave your PC. AI explanations send the current position, moves and engine lines to api.anthropic.com only when you press an AI button.</p>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={p.freeAi} onChange={(e) => p.set({ freeAi: e.target.checked })} />Free AI for "Why this move?" in Analysis (no key needed)</label>
+            <p className="help">Analysis and the built-in coach stay on your PC. The free AI is used only when you press "Why this move?" and sends that move, position and engine lines to text.pollinations.ai. It is a free public service with no guarantee: if it is busy or offline you get the built-in explanation instead. Everything else AI-related needs your own key.</p>
           </div>
         </Card>
 

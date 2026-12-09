@@ -15,6 +15,8 @@ export interface Prefs {
   engineLevel: string;
   enginePath: string;
   autoSync: boolean;
+  /** free keyless AI for move explanations (Analysis > Why?) */
+  freeAi: boolean;
   panels: { id: PanelId; on: boolean }[];
   boardSide: "left" | "right";
 }
@@ -50,6 +52,7 @@ export const DEFAULTS: Prefs = {
   engineLevel: "1700",
   enginePath: "",
   autoSync: true,
+  freeAi: true,
   panels: [
     { id: "eval", on: true },
     { id: "lines", on: true },

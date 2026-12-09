@@ -143,7 +143,17 @@ export const SPEED_LABEL: Record<string, string> = { ultraBullet: "UltraBullet",
 export function fmtMinutes(m: number): string {
   return m === 0.25 ? "¼" : m === 0.5 ? "½" : m === 0.75 ? "¾" : String(m);
 }
-export const PRESETS: [number, number][] = [[1, 0], [2, 1], [3, 0], [3, 2], [5, 0], [5, 3], [10, 0], [10, 5], [15, 10], [30, 0]];
+export const PRESETS: [number, number][] = [[3, 0], [3, 2], [5, 0], [5, 3], [10, 0], [10, 5], [15, 10], [30, 0]];
+
+/** Increments (seconds) Lichess accepts. Anything else is rejected by the server. */
+export const ALLOWED_INCREMENTS = [...Array.from({ length: 21 }, (_, i) => i), 25, 30, 35, 40, 45, 60, 90, 120, 150, 180];
+export function snapIncrement(n: number): number {
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return ALLOWED_INCREMENTS.reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), 0);
+}
+/** Lichess's Board API (third-party boards) only allows Blitz and slower: estimated duration (minutes*60 + 40*increment) of at least 180 s. */
+export const boardAllowed = (minutes: number, increment: number) => minutes * 60 + 40 * increment >= 180;
+export const BOARD_LIMIT_NOTE = "Lichess does not allow Bullet in third-party apps. Choose 3+0 or slower.";
 
 /** Initial times Lichess accepts for real-time games (minutes). Anything else is rejected by the server. */
 export const ALLOWED_MINUTES = [0, 0.25, 0.5, 0.75, 1, 1.5, ...Array.from({ length: 178 }, (_, i) => i + 2)];

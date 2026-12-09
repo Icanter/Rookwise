@@ -44,6 +44,7 @@ export const api = {
   coachKeyClear: () => invoke<void>("coach_key_clear"),
   coachKeyStatus: () => invoke<boolean>("coach_key_status"),
   coachAsk: (system: string, prompt: string) => invoke<string>("coach_ask", { system, prompt }),
+  coachFree: (system: string, prompt: string) => invoke<string>("coach_free", { system, prompt }),
   backupCreate: () => invoke<string>("backup_create"),
   backupList: () => invoke<string[]>("backup_list"),
   backupRestore: (name: string) => invoke<void>("backup_restore", { name }),

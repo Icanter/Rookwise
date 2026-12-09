@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Board } from "../features/chess/Board";
 import { MoveList } from "../features/chess/MoveList";
 import { replay as replayMoves } from "../features/online/model";
-import { canAbort, clockNow, drawState, fmtMinutes, isLive, PRESETS, resultText, shownFen, shownLast, snapMinutes, SPEED_LABEL, speedOf, turnOf, type LiveGame, type Side } from "../features/online/model";
+import { canAbort, clockNow, drawState, fmtMinutes, isLive, boardAllowed, BOARD_LIMIT_NOTE, PRESETS, resultText, snapIncrement, shownFen, shownLast, snapMinutes, SPEED_LABEL, speedOf, turnOf, type LiveGame, type Side } from "../features/online/model";
 import { useOnline } from "../features/online/online";
 import { usePrefs } from "../stores/prefs";
 import { useNav } from "../stores/nav";
@@ -107,7 +107,7 @@ function Lobby({ sw }: { sw: React.ReactNode }) {
             <div className="flex gap-2 items-center flex-wrap"><span className="muted w-20">Custom</span>
               <input aria-label="Minutes" className="input w-20" value={custom.m} disabled={seeking} onChange={(e) => setCustom({ ...custom, m: e.target.value })} /> min +
               <input aria-label="Increment seconds" className="input w-20" value={custom.i} disabled={seeking} onChange={(e) => setCustom({ ...custom, i: e.target.value })} /> sec
-              <button className="btn" disabled={seeking} onClick={() => { const m = snapMinutes(parseFloat(custom.m)), i = Math.min(180, Math.max(0, parseInt(custom.i) || 0)); if (m === 0 && i === 0) return; setTc([m, i]); setCustom({ m: String(m), i: String(i) }); }}>Use</button>
+              <button className="btn" disabled={seeking} onClick={() => { const m = snapMinutes(parseFloat(custom.m)), i = snapIncrement(parseInt(custom.i) || 0); if (m === 0 && i === 0) return; setTc([m, i]); setCustom({ m: String(m), i: String(i) }); }}>Use</button>
             </div>
           </div>
           <div className="mt-5 flex items-center gap-3 flex-wrap">
@@ -117,9 +117,9 @@ function Lobby({ sw }: { sw: React.ReactNode }) {
                 <button className="btn" onClick={() => void useOnline.getState().cancelSeek()}>Cancel</button>
               </>
             ) : (
-              <button className="btn btn-primary px-6 py-2" disabled={conn === "error"} onClick={find}>Find opponent</button>
+              <button className="btn btn-primary px-6 py-2" disabled={conn === "error" || !boardAllowed(tc[0], tc[1])} onClick={find}>Find opponent</button>
             )}
-            <span className="muted text-xs">{SPEED_LABEL[speed]} · standard chess</span>
+            <span className="muted text-xs">{boardAllowed(tc[0], tc[1]) ? `${SPEED_LABEL[speed]} · standard chess` : BOARD_LIMIT_NOTE}</span>
           </div>
           {seekMsg && <div className="text-bad text-[13px] mt-3 leading-relaxed">{seekMsg}</div>}
         </Card>

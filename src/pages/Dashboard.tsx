@@ -8,6 +8,7 @@ import { api, type Account, type GameRow } from "../services/tauri";
 import { useNav } from "../stores/nav";
 import { usePrefs } from "../stores/prefs";
 import { Card, Empty, LineChart, useToast } from "../components/ui";
+import { boardAllowed, BOARD_LIMIT_NOTE } from "../features/online/model";
 import { fmtDate } from "../utils/misc";
 
 export default function Dashboard() {
@@ -90,7 +91,7 @@ export default function Dashboard() {
             </div>
             <div className="flex items-center justify-between gap-3 mt-4 flex-wrap">
               <div className="muted text-[13px] tabular-nums">{rating ? <>{SPEEDS.find((x) => x[0] === speed)![1]} rating <b className="text-fg">{rating.now}</b> · peak {rating.peak} · {rating.n} games</> : "No rated games in this time control yet. Sync an account in Settings."}</div>
-              <button className="btn btn-primary" onClick={() => go("online", { tc: SPEEDS.find((x) => x[0] === speed)![2] })}>Find game</button>
+              <button className="btn btn-primary" onClick={() => { const tc = SPEEDS.find((x) => x[0] === speed)![2]; if (!boardAllowed(tc[0], tc[1])) { toast.show(BOARD_LIMIT_NOTE, "err"); return; } go("online", { tc }); }}>Find game</button>
             </div>
           </Card>
           <Card title="Player">

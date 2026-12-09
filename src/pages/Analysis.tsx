@@ -4,10 +4,11 @@ import { Board, EvalBar, type Arrow } from "../features/chess/Board";
 import { MoveList } from "../features/chess/MoveList";
 import { START_FEN, buildPgn, parsePgn, pvToSan, useGame, validFen } from "../features/chess/rules";
 import { go, lineEval, stopEngine, type Line } from "../features/engine/engine";
-import { reviewGame, parseClocks, type GameReview } from "../features/analysis/review";
+import { parseClocks, type GameReview } from "../features/analysis/review";
+import { cancelReview, reviewKey, startReview, useReviewJobs } from "../features/analysis/reviewJobs";
 import { ClsIcon } from "../features/analysis/ClsIcon";
 import { CLS_META, evalToCp, fmtEval, winPct, type Cls } from "../features/analysis/scoring";
-import { askAI, explainPly, gameReport, type Level } from "../features/ai-coach/coach";
+import { askAI, explainMoveAI, explainPly, gameReport, type Level } from "../features/ai-coach/coach";
 import { continuations, identify, loadOpenings, type Opening } from "../features/openings/openings";
 import { usePrefs, type PanelId } from "../stores/prefs";
 import { useNav } from "../stores/nav";
@@ -51,14 +52,19 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
   const [nLines, setNLines] = useState(3);
   const [openings, setOpenings] = useState<Opening[]>([]);
   const [review, setReview] = useState<GameReview | null>(null);
-  const [progress, setProgress] = useState<[number, number] | null>(null);
-  const cancel = useRef({ cancelled: false });
   const [level, setLevel] = useState<Level>("intermediate");
-  const [ai, setAi] = useState<{ q: string; a: string; busy: boolean }>({ q: "", a: "", busy: false });
+  const [ai, setAi] = useState<{ q: string; a: string; busy: boolean; src?: string }>({ q: "", a: "", busy: false });
+  const [hasKey, setHasKey] = useState(false);
+  useEffect(() => { api.coachKeyStatus().then(setHasKey).catch(() => setHasKey(false)); }, []);
   const [text, setText] = useState("");
   const [meta, setMeta] = useState<{ white: string; black: string; gameId?: number; clocks?: number[] }>({ white: "White", black: "Black" });
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const job = useReviewJobs((s) => s.jobs[reviewKey(g.startFen, g.sans)]);
+  const reviewBusy = useReviewJobs((s) => s.busy);
+  const progress: [number, number] | null = job?.status === "running" ? [job.done, job.total] : null;
+  // pick up a review that finished while this page was closed or in the background
+  useEffect(() => { if (job?.status === "done" && job.review && !review) setReview({ ...job.review, notes }); }, [job?.status]);
 
   useEffect(() => { loadOpenings().then(setOpenings); }, []);
 
@@ -90,13 +96,13 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
   // live analysis
   const [engineErr, setEngineErr] = useState<string | null>(null);
   useEffect(() => {
-    if (!active || !engineOn || g.status.over) { setLines([]); return; }
+    if (!active || !engineOn || g.status.over || reviewBusy) { setLines([]); return; }
     let dead = false;
     const t = setTimeout(() => {
       go(g.fen, { multipv: nLines, depth: 22, onInfo: (l) => { if (!dead) { setLines(l); setDepthInfo(l[0]?.depth ?? 0); } } }).catch((e) => !dead && setEngineErr(errText(e)));
     }, 120);
-    return () => { dead = true; clearTimeout(t); stopEngine(); };
-  }, [g.fen, active, engineOn, nLines]);
+    return () => { dead = true; clearTimeout(t); if (!useReviewJobs.getState().busy) stopEngine(); };
+  }, [g.fen, active, engineOn, nLines, reviewBusy]);
 
   const top = lines[0];
   const topEval = top ? lineEval(top, g.fen) : { cp: 0 };
@@ -108,19 +114,7 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
 
   useHotkeys(active ? { arrowleft: () => g.goTo(g.cursor - 1), arrowright: () => g.goTo(g.cursor + 1), arrowup: () => g.goTo(0), arrowdown: () => g.goTo(g.sans.length), f: () => setOrient((o) => (o === "w" ? "b" : "w")) } : {}, [g.cursor, g.sans.length, active]);
 
-  const runReview = async () => {
-    cancel.current = { cancelled: false };
-    setProgress([0, g.sans.length + 1]);
-    stopEngine();
-    try {
-      const r = await reviewGame(g.startFen, g.sans, { depth: 14, signal: cancel.current, clocks: meta.clocks, onProgress: (d, t) => setProgress([d, t]) });
-      r.notes = notes;
-      setReview(r);
-      if (meta.gameId != null) await api.saveAnalysis(meta.gameId, JSON.stringify(r), r.accWhite, r.accBlack);
-      toast.show("Review complete");
-    } catch (e) { if (errText(e) !== "cancelled") toast.show(errText(e), "err"); }
-    setProgress(null);
-  };
+  const runReview = () => { stopEngine(); void startReview({ startFen: g.startFen, sans: g.sans, clocks: meta.clocks, gameId: meta.gameId, notes }); };
 
   const load = () => {
     const t = text.trim();
@@ -135,6 +129,14 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
 
   const explanation = ply ? explainPly(ply, fenBefore(g.startFen, g.sans, g.cursor), level) : null;
   const context = () => `FEN: ${g.fen}\nMoves: ${g.sans.slice(0, g.cursor).join(" ")}\nEngine lines (side to move first):\n${lines.map((l) => `${fmtEval(lineEval(l, g.fen))} ${pvToSan(g.fen, l.pv, 6).join(" ")}`).join("\n")}\n${ply ? `Last move ${ply.san}: ${CLS_META[ply.cls].label}, best was ${ply.bestSan}, win chance ${ply.winBefore.toFixed(0)}% -> ${ply.winAfter.toFixed(0)}%` : ""}`;
+  // Free AI is used for this one thing only: explaining why the selected move got its rating.
+  const askWhy = async () => {
+    if (!ply) return;
+    const q = `Why was ${ply.san} rated ${CLS_META[ply.cls].label}, and what should I look for next time?`;
+    setAi({ q, a: "", busy: true });
+    const r = await explainMoveAI(level, q, context(), explanation ?? "", hasKey, prefs.freeAi);
+    setAi({ q, a: r.text, busy: false, src: r.source === "free" ? "Free AI" : r.source === "key" ? "Your AI key" : "Offline coach (AI unavailable)" });
+  };
   const ask = async (q: string) => {
     setAi({ q, a: "", busy: true });
     try { setAi({ q, a: await askAI(level, q, context()), busy: false }); } catch (e) { setAi({ q, a: errText(e), busy: false }); }
@@ -178,14 +180,14 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
         {explanation ? <p className="leading-relaxed">{explanation}</p> : <p className="muted">{review ? "Select a move to see why it was good or bad." : "Run a game review to get move-by-move explanations. This works fully offline."}</p>}
         <div className="flex gap-1.5 flex-wrap mt-3">
           <button className="btn" onClick={() => ask("Explain this position and the best plan for each side.")} disabled={ai.busy}>Explain position (AI)</button>
-          {ply && <button className="btn" onClick={() => ask(`Why was ${ply.san} rated ${CLS_META[ply.cls].label}, and what should I look for next time?`)} disabled={ai.busy}>Why? (AI)</button>}
+          {ply && <button className="btn" onClick={() => void askWhy()} disabled={ai.busy}>Why this move? (AI)</button>}
           {review && <button className="btn" onClick={() => setAi({ q: "Report", a: gameReport(review, meta.white, meta.black), busy: false })}>Game report</button>}
         </div>
         <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); const q = (new FormData(e.currentTarget).get("q") as string) ?? ""; if (q.trim()) ask(q.trim()); }}>
-          <input name="q" className="input" placeholder="Ask about this position (needs AI key)" />
+          <input name="q" className="input" placeholder={hasKey ? "Ask about this position" : "Ask about this position (needs your own AI key)"} />
           <button className="btn" type="submit" disabled={ai.busy}>Ask</button>
         </form>
-        {(ai.busy || ai.a) && <div className="mt-3 text-[13px] leading-relaxed whitespace-pre-wrap border-t border-line pt-3">{ai.busy ? "Thinking..." : ai.a}</div>}
+        {(ai.busy || ai.a) && <div className="mt-3 text-[13px] leading-relaxed whitespace-pre-wrap border-t border-line pt-3">{ai.busy ? "Thinking..." : <>{ai.a}{ai.src && <div className="muted text-xs mt-2">{ai.src}</div>}</>}</div>}
       </Card>
     ),
   };
@@ -207,9 +209,9 @@ function Workspace({ def, active, onTitle }: { def: TabDef; active: boolean; onT
       <Card title="Game review" right={review && <span className="muted text-xs">depth {review.depth}</span>}>
         {progress ? (
           <div><div className="h-2 bg-raised rounded overflow-hidden"><div className="h-full bg-accent" style={{ width: `${(progress[0] / progress[1]) * 100}%` }} /></div>
-            <div className="flex justify-between mt-2 muted text-xs"><span>Analysing position {progress[0]} of {progress[1]}</span><button className="underline" onClick={() => { cancel.current.cancelled = true; }}>Cancel</button></div></div>
+            <div className="flex justify-between mt-2 muted text-xs"><span>Analysing position {progress[0]} of {progress[1]} (you can leave this page)</span><button className="underline" onClick={cancelReview}>Cancel</button></div></div>
         ) : (
-          <button className="btn btn-primary w-full" onClick={runReview} disabled={g.sans.length < 1}>{review ? "Re-run review" : "Review game"}</button>
+          <button className="btn btn-primary w-full" onClick={runReview} disabled={g.sans.length < 1 || reviewBusy}>{reviewBusy ? "Another review is running..." : review ? "Re-run review" : "Review game"}</button>
         )}
         {review && !progress && <ReviewSummary r={review} meta={meta} cursor={g.cursor} goTo={g.goTo} />}
       </Card>

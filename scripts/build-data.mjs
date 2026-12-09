@@ -1,7 +1,7 @@
 // Builds the optional data packs from open datasets (both CC0):
 //   public/openings.json  <- github.com/lichess-org/chess-openings
-//   public/puzzles.json   <- database.lichess.org/lichess_db_puzzle.csv.zst (needs the `zstd` CLI)
-// Usage: node scripts/build-data.mjs [--skip-puzzles]
+//   public/puzzles.json   <- database.lichess.org/lichess_db_puzzle.csv.zst (needs the `zstd` CLI; only the first ~40 MB is downloaded)
+// Usage: node scripts/build-data.mjs [--skip-puzzles] [--mb 40]
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { createWriteStream, mkdirSync, writeFileSync, statSync, existsSync } from "node:fs";
@@ -29,11 +29,22 @@ async function openings() {
 async function puzzles() {
   const url = "https://database.lichess.org/lichess_db_puzzle.csv.zst";
   const zst = "puzzles.csv.zst";
+  // The full file is ~250 MB (about 5 million puzzles, in random order). We only keep a few thousand, so
+  // download just the first part (default 40 MB) and decode that. The cut-off tail is simply ignored.
+  const mb = process.argv.includes("--mb") ? +process.argv[process.argv.indexOf("--mb") + 1] : 40;
+  const limit = Math.round(mb * 1024 * 1024);
   if (!existsSync(zst)) {
-    console.log("Downloading puzzle database (~250 MB)...");
-    const r = await fetch(url);
+    console.log(`Downloading the first ${mb} MB of the puzzle database (the full file is ~250 MB)...`);
+    const r = await fetch(url, { headers: { Range: `bytes=0-${limit - 1}` } });
     if (!r.ok) throw new Error(`puzzles: HTTP ${r.status}`);
-    await pipeline(r.body, createWriteStream(zst));
+    const out = createWriteStream(zst);
+    let got = 0;
+    for await (const chunk of r.body) {
+      const part = got + chunk.length > limit ? chunk.subarray(0, limit - got) : chunk;
+      out.write(part); got += part.length;
+      if (got >= limit) break; // server ignored the Range header: stop reading anyway
+    }
+    await new Promise((res) => out.end(res));
   }
   const z = spawn("zstd", ["-dc", zst], { stdio: ["ignore", "pipe", "inherit"] });
   const rl = createInterface({ input: z.stdout });
@@ -44,6 +55,7 @@ async function puzzles() {
   for await (const line of rl) {
     if (first) { first = false; continue; }
     const [id, fen, moves, rating, rd, pop, plays, themes] = line.split(",");
+    if (!themes || !fen || !moves || Number.isNaN(+rating)) continue; // the last line of a cut-off download may be partial
     if (+pop < 90 || +plays < 500 || +rd > 90) continue;
     const row = [id, fen, moves, +rating, themes];
     const b = Math.floor(+rating / 100);

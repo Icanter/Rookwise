@@ -77,3 +77,13 @@ const SYSTEM = (level: Level) =>
 export async function askAI(level: Level, question: string, context: string): Promise<string> {
   return api.coachAsk(SYSTEM(level), `Position/game data:\n${context}\n\nQuestion: ${question}`);
 }
+
+/** Move explanation only: free keyless AI (or your own key if saved). Falls back to the offline explanation on any failure. */
+export async function explainMoveAI(level: Level, question: string, context: string, fallback: string, hasKey: boolean, freeOn: boolean): Promise<{ text: string; source: "key" | "free" | "offline" }> {
+  const prompt = `Position/game data:\n${context}\n\nQuestion: ${question}`;
+  try {
+    if (hasKey) return { text: await api.coachAsk(SYSTEM(level), prompt), source: "key" };
+    if (freeOn) return { text: await api.coachFree(SYSTEM(level), prompt), source: "free" };
+  } catch { /* use the offline explanation below */ }
+  return { text: fallback, source: "offline" };
+}
